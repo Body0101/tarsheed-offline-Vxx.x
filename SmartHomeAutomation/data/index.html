@@ -2715,14 +2715,19 @@
         statusLabel: t("timer_idle_state"), noteLabel: t("timer_idle_note")
       };
 
-      if (!relay || !relay.timerActive || !relay.timerEnd || !relay.timerDurationSec) {
+      if (!relay) {
+        return stateObj;
+      }
+
+      const durSec = relay.timerDurationSec || (relay.timerEnd && relay.timerStart ? (relay.timerEnd - relay.timerStart) : (relay.timerMinutes ? relay.timerMinutes * 60 : 0));
+      if (!relay.timerActive || !relay.timerEnd || !durSec) {
         return stateObj;
       }
 
       const offset = typeof serverTimeOffsetSec !== 'undefined' ? serverTimeOffsetSec : 0;
       const now = Date.now() / 1000 + offset;
       const remaining = Math.max(0, relay.timerEnd - now);
-      const duration = Number(relay.timerDurationSec);
+      const duration = Number(durSec);
 
       if (remaining <= 0) {
         stateObj.phase = "complete";
@@ -2912,7 +2917,7 @@
         const ringCircumference = 2 * Math.PI * ringRadius;
         const ringOffset = ringCircumference * (1 - timerVisual.ringPercent);
         return `
-      <div class="relay-row ${relay.state === "ON" ? "live" : ""}">
+      <div class="relay-row ${relay.state === "ON" ? "live" : ""}" data-relay-index="${relay.index}">
         <div class="relay-head">
           <div class="relay-id">
             <div class="relay-glyph">${escapeHtml(relayGlyph)}</div>
@@ -3349,9 +3354,11 @@
             localStorage.setItem(storeKey, JSON.stringify(stored));
           } catch {}
           if (state) renderState();
-        } else if (SNAPSHOT_EVENTS.has(msg.type)) {
-          if (msg.type === "pir.motion" && typeof msg.pir === "number") {
-            flashSensorIndicator(msg.pir);
+        } else if (SNAPSHOT_EVENTS.has(msg.event) || SNAPSHOT_EVENTS.has(msg.type)) {
+          const eventName = msg.event || msg.type;
+          const pirIndex = typeof msg.pir === "number" ? msg.pir : msg.channel;
+          if (eventName === "pir.motion" && typeof pirIndex === "number") {
+            flashSensorIndicator(pirIndex);
           } else {
             requestAuthoritativeState();
           }
@@ -3511,7 +3518,7 @@
 
     function buildTimerAdvancedDetails(relay) {
       if (!relay) return `<p>${escapeHtml(t("timer_idle_note"))}</p>`;
-      const durSec = Number(relay.timerDurationSec || 0);
+      const durSec = Number(relay.timerDurationSec || (relay.timerEnd && relay.timerStart ? (relay.timerEnd - relay.timerStart) : (relay.timerMinutes ? relay.timerMinutes * 60 : 0)));
       const elapsedSec = Math.max(0, durSec - (relay.timerEnd - nowEpoch()));
       return `
       <div class="detail-grid">
@@ -3874,22 +3881,39 @@
         if (state && Array.isArray(state.relays)) {
           // Re-render only remaining timer text and elements to prevent input focus loss
           state.relays.forEach((relay, i) => {
-            const idx = relayIndex(relay, i);
-            const timerTextEl = document.querySelector(`.relay-row:nth-child(${i+1}) .relay-meta`);
-            if (timerTextEl) {
-              timerTextEl.textContent = timerRemainingText(relay);
-            }
-            // Update visual timers if running
-            const shell = document.querySelector(`.relay-row:nth-child(${i+1}) .timer-visual-shell`);
-            if (shell && relay.timerActive && relay.timerEnd) {
-              const timerVisual = getTimerVisualState(relay);
-              const fill = shell.querySelector('.timer-progress__fill');
-              const progressVal = shell.querySelector('.timer-progress__labels strong');
-              const remainingVal = shell.querySelector('.timer-ring__content strong');
-              
-              if (fill) fill.style.width = `${timerVisual.progressPercent}%`;
-              if (progressVal) progressVal.textContent = `${timerVisual.progressPercent}%`;
-              if (remainingVal) remainingVal.textContent = timerVisual.remainingLabel;
+            const row = relayContainer.querySelector(`.relay-row[data-relay-index="${relay.index}"]`);
+            if (row) {
+              const timerTextEl = row.querySelector('.relay-meta');
+              if (timerTextEl) {
+                timerTextEl.textContent = timerRemainingText(relay);
+              }
+              // Update visual timers if running
+              const shell = row.querySelector('.timer-visual-shell');
+              if (shell && relay.timerActive && relay.timerEnd) {
+                const timerVisual = getTimerVisualState(relay);
+                const fill = shell.querySelector('.timer-progress__fill');
+                const progressVal = shell.querySelector('.timer-progress__labels strong');
+                const remainingVal = shell.querySelector('.timer-ring__content strong');
+                const ringFill = shell.querySelector('.timer-ring__fill');
+                
+                if (fill) fill.style.width = `${timerVisual.progressPercent}%`;
+                if (progressVal) progressVal.textContent = `${timerVisual.progressPercent}%`;
+                if (remainingVal) remainingVal.textContent = timerVisual.remainingLabel;
+                
+                if (ringFill) {
+                  const ringRadius = 40;
+                  const ringCircumference = 2 * Math.PI * ringRadius;
+                  const ringOffset = ringCircumference * (1 - timerVisual.ringPercent);
+                  ringFill.style.strokeDashoffset = ringOffset.toFixed(2);
+                }
+
+                // Proactively request latest state snapshot if countdown reaches zero on client side, guarding against spam
+                const remainingSec = relay.timerEnd - nowEpoch();
+                if (remainingSec <= 0 && !relay.stateRequestSent) {
+                  relay.stateRequestSent = true;
+                  requestAuthoritativeState();
+                }
+              }
             }
           });
           renderHeader();
