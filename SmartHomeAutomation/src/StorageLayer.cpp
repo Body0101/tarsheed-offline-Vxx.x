@@ -785,7 +785,7 @@ bool StorageLayer::loadUserAccounts(AccessControlRuntime *access)
 
     UserAccount defaultAdmin;
     memset(&defaultAdmin, 0, sizeof(defaultAdmin));
-    strncpy(defaultAdmin.macAddress, "E6:F8:71:C0:7A:07", MAX_MAC_LENGTH - 1);
+    strncpy(defaultAdmin.macAddress, "B4:FA:48:B9:74:11", MAX_MAC_LENGTH - 1);
     defaultAdmin.macAddress[MAX_MAC_LENGTH - 1] = '\0';
     strncpy(defaultAdmin.displayName, "Eng Body", MAX_NAME_LENGTH - 1);
     defaultAdmin.displayName[MAX_NAME_LENGTH - 1] = '\0';
