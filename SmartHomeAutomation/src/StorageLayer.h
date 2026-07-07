@@ -23,6 +23,10 @@ class StorageLayer {
   // PIR MAPPING START
   void persistPirMapping(size_t pirIndex, const PIRMapping &mapping);
   // PIR MAPPING END
+  // NIGHT LOCK CONFIG START
+  void loadNightLockHours(uint8_t &startH, uint8_t &startM, uint8_t &endH, uint8_t &endM);
+  void saveNightLockHours(uint8_t startH, uint8_t startM, uint8_t endH, uint8_t endM);
+  // NIGHT LOCK CONFIG END
   // STORAGE START
   // Save small configuration values in NVS/Preferences. These survive reboot.
   bool saveBoolSetting(const char *key, bool value);

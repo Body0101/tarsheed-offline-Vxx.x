@@ -76,7 +76,7 @@ struct TimerPlan {
 
 struct RelayStats {
   uint32_t timerUses;
-  uint32_t totalTimerMinutes;
+  uint32_t totalTimerSeconds;
   uint64_t accumulatedOnSeconds;
   uint64_t lastOnEpoch;
   float totalEnergyWh;
@@ -124,13 +124,7 @@ struct SystemRuntime {
   // NIGHT LOCK OPTION END
   uint32_t pirHoldSeconds = 30;
   
-  // OVERHEAT GUARD START
   float espTemperature = 0.0f;
-  float overheatThreshold = 85.0f;        // Default threshold in Celsius
-  uint32_t overheatCooldownSeconds = 300; // Default cooldown duration (5 minutes)
-  bool isOverheatSuspended = false;
-  uint64_t overheatResumeEpoch = 0;
-  // OVERHEAT GUARD END
 };
 
 struct UserAccount {

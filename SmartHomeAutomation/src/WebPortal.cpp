@@ -560,6 +560,16 @@ Serial.printf("[AddUser] Requester OK: %s\n", requester->macAddress);
       return;
     }
 
+    const bool isAdm = doc["isAdmin"] | false;
+    const bool canMng = doc["canManageUsers"] | false;
+    const bool isRestr = doc["isRestricted"] | false;
+
+    if ((isAdm || canMng) && isRestr) {
+      server_.send(400, "application/json",
+                   "{\"ok\":false,\"msg\":\"Restricted Mode cannot be enabled for administrators or managers.\"}");
+      return;
+    }
+
     String upperMac = newMac;
     upperMac.toUpperCase();
 
@@ -597,8 +607,8 @@ Serial.printf("[AddUser] Requester OK: %s\n", requester->macAddress);
 
     newUser.isAdmin = doc["isAdmin"] | false;
     newUser.canManageUsers = doc["canManageUsers"] | false;
-    // RESTRICTED MODE: persist the restricted flag set by the admin.
-    newUser.restricted = doc["isRestricted"] | false;
+    // RESTRICTED MODE: persist the restricted flag set by the admin, but administrators and managers can never be restricted.
+    newUser.restricted = (newUser.isAdmin || newUser.canManageUsers) ? false : (doc["isRestricted"] | false);
     newUser.createdAt = time(nullptr);
 
     // STORAGE MANAGEMENT: pre-flight check. Detect a full roster BEFORE
@@ -1009,7 +1019,7 @@ Serial.printf("[AddUser] Requester OK: %s\n", requester->macAddress);
     }
 
     JsonDocument doc;
-    if (deserializeJson(doc, body) || !hasOnlyAllowedKeys(doc, {"channel", "powerW"})) {
+    if (deserializeJson(doc, body) || !hasOnlyAllowedKeys(doc, {"channel", "powerW", "resetEnergy"})) {
       response["msg"] = "Invalid JSON body.";
       String payload;
       serializeJson(response, payload);
@@ -1019,8 +1029,13 @@ Serial.printf("[AddUser] Requester OK: %s\n", requester->macAddress);
 
     const size_t channel = static_cast<size_t>(doc["channel"] | static_cast<int>(RELAY_COUNT));
     const float powerW = doc["powerW"] | 0.0f;
+    const bool resetEnergy = doc["resetEnergy"] | false;
     String errorText;
-    const bool ok = engine_->setRatedPower(channel, powerW, &errorText);
+    const bool ok = engine_->setRatedPower(channel, powerW, resetEnergy, &errorText);
+
+    if (ok) {
+      scheduleStateBroadcast();
+    }
 
     response["ok"] = ok;
     response["msg"] = ok ? "Rated power saved." : errorText;
@@ -1075,8 +1090,8 @@ Serial.printf("[AddUser] Requester OK: %s\n", requester->macAddress);
   });
   // PIR HOLD TIME END
 
-  // OVERHEAT GUARD START
-  server_.on("/api/settings/overheatGuard", HTTP_POST, [this]()
+  // NIGHT LOCK HOURS START
+  server_.on("/api/settings/nightLockHours", HTTP_POST, [this]()
              {
     JsonDocument response;
     response["ok"] = false;
@@ -1090,7 +1105,7 @@ Serial.printf("[AddUser] Requester OK: %s\n", requester->macAddress);
     }
 
     JsonDocument doc;
-    if (deserializeJson(doc, body) || !hasOnlyAllowedKeys(doc, {"threshold", "cooldownSeconds"})) {
+    if (deserializeJson(doc, body) || !hasOnlyAllowedKeys(doc, {"startHour", "startMinute", "endHour", "endMinute"})) {
       response["msg"] = "Invalid JSON body.";
       String payload;
       serializeJson(response, payload);
@@ -1098,38 +1113,44 @@ Serial.printf("[AddUser] Requester OK: %s\n", requester->macAddress);
       return;
     }
 
-    if (doc["threshold"].isNull() || !doc["threshold"].is<float>() ||
-        doc["cooldownSeconds"].isNull() || !doc["cooldownSeconds"].is<uint32_t>()) {
-      response["msg"] = "Missing or invalid configuration values.";
+    if (doc["startHour"].isNull() || doc["startMinute"].isNull() || doc["endHour"].isNull() || doc["endMinute"].isNull() ||
+        !doc["startHour"].is<uint8_t>() || !doc["startMinute"].is<uint8_t>() || !doc["endHour"].is<uint8_t>() || !doc["endMinute"].is<uint8_t>()) {
+      response["msg"] = "Missing or invalid night lock values.";
       String payload;
       serializeJson(response, payload);
       server_.send(400, "application/json", payload);
       return;
     }
 
-    const float threshold = doc["threshold"].as<float>();
-    const uint32_t cooldownSeconds = doc["cooldownSeconds"].as<uint32_t>();
-    
-    if (threshold < 50.0f || threshold > 110.0f) {
-      response["msg"] = "Threshold must be between 50 and 110 C.";
-      String payload;
-      serializeJson(response, payload);
-      server_.send(400, "application/json", payload);
-      return;
-    }
-    if (cooldownSeconds < 60 || cooldownSeconds > 3600) {
-      response["msg"] = "Cooldown must be between 60 and 3600 seconds.";
+    const uint8_t startHour = doc["startHour"].as<uint8_t>();
+    const uint8_t startMinute = doc["startMinute"].as<uint8_t>();
+    const uint8_t endHour = doc["endHour"].as<uint8_t>();
+    const uint8_t endMinute = doc["endMinute"].as<uint8_t>();
+
+    if (startHour >= 24 || startMinute >= 60 || endHour >= 24 || endMinute >= 60) {
+      response["msg"] = "Invalid range values.";
       String payload;
       serializeJson(response, payload);
       server_.send(400, "application/json", payload);
       return;
     }
 
-    String errorText;
-    const bool ok = engine_->setOverheatGuard(threshold, cooldownSeconds, &errorText);
+    // Verify sender is an administrator
+    const String mac = macFromHttpClient();
+    const UserAccount *requester = storage_->findUserByMac(mac.c_str());
+    if (!requester || !requester->isAdmin) {
+      response["msg"] = "Unauthorized. Administrators only.";
+      String payload;
+      serializeJson(response, payload);
+      server_.send(403, "application/json", payload);
+      return;
+    }
+
+    storage_->saveNightLockHours(startHour, startMinute, endHour, endMinute);
+    const bool ok = timeKeeper_->setNightLockTimes(startHour, startMinute, endHour, endMinute);
 
     response["ok"] = ok;
-    response["msg"] = ok ? "Overheat guard settings saved." : errorText;
+    response["msg"] = ok ? "Night Lock hours saved." : "Failed to save Night Lock hours.";
     String payload;
     serializeJson(response, payload);
     server_.send(ok ? 200 : 400, "application/json", payload);
@@ -1137,7 +1158,9 @@ Serial.printf("[AddUser] Requester OK: %s\n", requester->macAddress);
       scheduleStateBroadcast();
     }
   });
-  // OVERHEAT GUARD END
+  // NIGHT LOCK HOURS END
+
+
 
   auto setTimeHandler = [this]()
   {

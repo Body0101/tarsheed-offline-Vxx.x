@@ -112,52 +112,8 @@ void ControlEngine::tickHousekeeping()
            {
     const uint64_t nowEpoch = nowEpochLocked();
     
-    // OVERHEAT GUARD EVALUATION
+    // Read temperature sensor for monitoring purposes only
     runtime_->espTemperature = temperatureRead();
-    if (runtime_->isOverheatSuspended) {
-      if (nowEpoch >= runtime_->overheatResumeEpoch) {
-        runtime_->isOverheatSuspended = false;
-        runtime_->overheatResumeEpoch = 0;
-        publishEventLocked("INFO", "safety.overheat_resolved", "Overheat resolved. Resuming normal operations.", -1, false);
-      }
-    } else {
-      if (runtime_->espTemperature >= runtime_->overheatThreshold) {
-        runtime_->isOverheatSuspended = true;
-        runtime_->overheatResumeEpoch = nowEpoch + runtime_->overheatCooldownSeconds;
-        publishEventLocked("ERROR", "safety.overheat_triggered", "CRITICAL OVERHEAT DETECTED: Chip temp " + String(runtime_->espTemperature, 1) + " C >= " + String(runtime_->overheatThreshold, 1) + " C. Shutting down system.", -1, false);
-
-        // Immediately force all relays OFF, cancel any active or pending timers, and clear auto-hold timers.
-        const uint64_t timerEpoch = timeKeeper_->nowUserEpoch();
-        for (size_t i = 0; i < RELAY_COUNT; ++i) {
-          RelayRuntime &relay = runtime_->relays[i];
-          if (relay.timer.active || relay.timer.restorePending) {
-            finalizeEnergyTrackingLocked(i, relay, timerEpoch > 0 ? timerEpoch : nowEpoch, "timer.canceled");
-            relay.timer.active = false;
-            relay.timer.startEpoch = 0;
-            relay.timer.endEpoch = 0;
-            relay.timer.targetState = RelayState::OFF;
-            relay.timer.durationMinutes = 0;
-            relay.timer.restorePending = false;
-            storage_->persistTimer(i, relay.timer);
-            publishEventLocked("TIMER", "timer.canceled", "Timer canceled by Overheat Guard", static_cast<int>(i), true, timerEpoch);
-          }
-          clearEnergyTrackingLocked(relay);
-          
-          if (relay.appliedState == RelayState::ON) {
-            closeActiveOnWindowLocked(relay, nowEpoch);
-          }
-          relay.appliedState = RelayState::OFF;
-          relay.appliedSource = ControlSource::NONE;
-          relay.autoHoldUntilEpoch = 0;
-          
-          digitalWrite(RELAY_CONFIG[i].relayPin, relayOutputLevel(RelayState::OFF));
-          storage_->persistRelayState(i, relay.appliedState, relay.appliedSource);
-          storage_->persistRelayStats(i, relay.stats);
-          
-          publishEventLocked("OFF", "relay.overheat_forced_off", String(RELAY_CONFIG[i].name) + " forced OFF by Overheat Guard.", static_cast<int>(i), true);
-        }
-      }
-    }
 
     if (timeKeeper_->hasValidTime()) {
       const uint32_t dayToken = timeKeeper_->currentDayToken();
@@ -226,15 +182,11 @@ bool ControlEngine::setManualMode(size_t relayIndex, RelayMode mode, String *err
       return;
     }
 
-    // OVERHEAT GUARD: Block manual ON during overheat suspension.
-    if (mode == RelayMode::ON && runtime_->isOverheatSuspended) {
-      if (error) *error = "Overheat suspension active. Cannot turn ON.";
-      publishEventLocked("ERROR", "manual.blocked_overheat", "Manual ON blocked by Overheat Guard.", static_cast<int>(relayIndex), true);
-      return;
-    }
+
 
     // Manual ON/OFF should immediately override any running timer.
     if (mode != RelayMode::AUTO && relay.timer.active) {
+      accumulateTimerStatsLocked(relayIndex, timerEpoch > 0 ? timerEpoch : nowEpoch);
       finalizeEnergyTrackingLocked(relayIndex, relay, timerEpoch > 0 ? timerEpoch : nowEpoch, "timer.canceled");
       relay.timer.active = false;
       relay.timer.startEpoch = 0;
@@ -315,12 +267,7 @@ bool ControlEngine::setTimer(size_t relayIndex, uint32_t durationMinutes, RelayS
       return;
     }
 
-    // OVERHEAT GUARD: Block timer ON creation during overheat suspension.
-    if (targetState == RelayState::ON && runtime_->isOverheatSuspended) {
-      if (error) *error = "Overheat suspension active. Cannot start ON timer.";
-      publishEventLocked("ERROR", "timer.blocked_overheat", "Timer ON blocked by Overheat Guard.", static_cast<int>(relayIndex), true);
-      return;
-    }
+
 
     TimerPlan plan{};
     plan.active = true;
@@ -358,11 +305,6 @@ bool ControlEngine::setTimer(size_t relayIndex, uint32_t durationMinutes, RelayS
     relay.manualMode = RelayMode::AUTO;
 
     relay.stats.timerUses += 1;
-    if (relay.stats.totalTimerMinutes > (UINT32_MAX - durationMinutes)) {
-      relay.stats.totalTimerMinutes = UINT32_MAX;
-    } else {
-      relay.stats.totalTimerMinutes += durationMinutes;
-    }
 
     // Capture a fresh user-time sync point at timer start for accurate post-reboot reconstruction.
     timeKeeper_->persistUserSyncPoint();
@@ -397,7 +339,10 @@ bool ControlEngine::cancelTimer(size_t relayIndex)
     if (!relay.timer.active && !relay.timer.restorePending) {
       return;
     }
-    finalizeEnergyTrackingLocked(relayIndex, relay, timerEpoch > 0 ? timerEpoch : nowEpoch, "timer.canceled");
+    if (relay.timer.active) {
+      accumulateTimerStatsLocked(relayIndex, timerEpoch > 0 ? timerEpoch : nowEpoch);
+      finalizeEnergyTrackingLocked(relayIndex, relay, timerEpoch > 0 ? timerEpoch : nowEpoch, "timer.canceled");
+    }
     relay.timer.active = false;
     relay.timer.startEpoch = 0;
     relay.timer.endEpoch = 0;
@@ -485,7 +430,7 @@ bool ControlEngine::resetConsumption(String *error)
 // POWER RESET END
 
 // RATED DYNAMIC START
-bool ControlEngine::setRatedPower(size_t relayIndex, float watts, String *error)
+bool ControlEngine::setRatedPower(size_t relayIndex, float watts, bool resetEnergy, String *error)
 {
   if (relayIndex >= RELAY_COUNT)
   {
@@ -510,14 +455,43 @@ bool ControlEngine::setRatedPower(size_t relayIndex, float watts, String *error)
       return;
     }
     RelayRuntime &relay = runtime_->relays[relayIndex];
-    if (relay.ratedPowerLocked && !ALLOW_RATED_RESET) {
-      if (error) *error = "Rated power is already locked.";
-      return;
+    const uint64_t nowEpoch = nowEpochLocked();
+    const bool wasTrackingActive = relay.energyTrackingActive;
+
+    if (resetEnergy) {
+      relay.ratedPowerWatts = watts;
+      relay.ratedPowerLocked = true;
+      storage_->persistRatedPower(relayIndex, relay.ratedPowerWatts, relay.ratedPowerLocked);
+
+      relay.stats.totalEnergyWh = 0.0f;
+      relay.stats.lastEnergyWh = 0.0f;
+
+      if (wasTrackingActive) {
+        relay.energyStartEpoch = nowEpoch;
+        relay.energyTrackingActive = true;
+      } else {
+        relay.energyStartEpoch = 0;
+        relay.energyTrackingActive = false;
+      }
+
+      storage_->persistRelayEnergyStats(relayIndex, relay.stats.totalEnergyWh, relay.stats.lastEnergyWh);
+      publishEnergyUpdateLocked(relayIndex, relay.stats.lastEnergyWh, relay.stats.totalEnergyWh);
+    }
+    else {
+      if (wasTrackingActive) {
+        finalizeEnergyTrackingLocked(relayIndex, relay, nowEpoch, "rated_power.changed");
+      }
+
+      relay.ratedPowerWatts = watts;
+      relay.ratedPowerLocked = true;
+      storage_->persistRatedPower(relayIndex, relay.ratedPowerWatts, relay.ratedPowerLocked);
+
+      if (wasTrackingActive) {
+        relay.energyStartEpoch = nowEpoch;
+        relay.energyTrackingActive = true;
+      }
     }
 
-    relay.ratedPowerWatts = watts;
-    relay.ratedPowerLocked = true;
-    storage_->persistRatedPower(relayIndex, relay.ratedPowerWatts, relay.ratedPowerLocked);
     updated = true; });
 
   if (!updated && error && error->isEmpty())
@@ -546,10 +520,18 @@ bool ControlEngine::setEnergyTrackingEnabled(bool enabled, String *error)
     runtime_->energyTrackingEnabled = enabled;
     storage_->persistEnergyTrackingEnabled(enabled);
 
-    if (!enabled) {
-      // Drop in-flight tracking windows when user disables feature.
+    if (enabled) {
+      const uint64_t timerEpoch = timeKeeper_->nowUserEpoch();
+      const uint64_t nowEpoch = nowEpochLocked();
+      const uint64_t currentEpoch = timerEpoch > 0 ? timerEpoch : nowEpoch;
       for (size_t i = 0; i < RELAY_COUNT; ++i) {
-        clearEnergyTrackingLocked(runtime_->relays[i]);
+        RelayRuntime &relay = runtime_->relays[i];
+        if (relay.energyTrackingActive) {
+          const bool isTimerOn = relay.timer.active && relay.timer.targetState == RelayState::ON;
+          if (!isTimerOn) {
+            finalizeEnergyTrackingLocked(i, relay, currentEpoch, "energy_tracking.mode_changed");
+          }
+        }
       }
     }
 
@@ -706,13 +688,13 @@ String ControlEngine::buildStateJson() const
     // "it is currently day so the lock happens to be inactive".
     doc["nightLockOption"] = runtime_->nightLockOptionEnabled;
     // NIGHT LOCK OPTION END
-    // OVERHEAT GUARD START
+    uint8_t nlStartH = 18, nlStartM = 0, nlEndH = 6, nlEndM = 0;
+    timeKeeper_->getNightLockTimes(nlStartH, nlStartM, nlEndH, nlEndM);
+    doc["nightLockStartHour"] = nlStartH;
+    doc["nightLockStartMinute"] = nlStartM;
+    doc["nightLockEndHour"] = nlEndH;
+    doc["nightLockEndMinute"] = nlEndM;
     doc["espTemperature"] = runtime_->espTemperature;
-    doc["overheatThreshold"] = runtime_->overheatThreshold;
-    doc["overheatCooldownSeconds"] = runtime_->overheatCooldownSeconds;
-    doc["isOverheatSuspended"] = runtime_->isOverheatSuspended;
-    doc["overheatResumeEpoch"] = runtime_->overheatResumeEpoch;
-    // OVERHEAT GUARD END
     // PIR HOLD TIME START
     doc["pirHoldSeconds"] = runtime_->pirHoldSeconds;
     // PIR HOLD TIME END
@@ -733,7 +715,7 @@ String ControlEngine::buildStateJson() const
       relay["timerMinutes"] = r.timer.durationMinutes;
       relay["autoHoldUntil"] = r.autoHoldUntilEpoch;
       relay["timerUses"] = r.stats.timerUses;
-      relay["totalTimerMinutes"] = r.stats.totalTimerMinutes;
+      relay["totalTimerMinutes"] = (r.stats.totalTimerSeconds + 30) / 60;
       relay["lastEnergyWh"] = r.stats.lastEnergyWh;
       relay["totalEnergyWh"] = r.stats.totalEnergyWh;
       relay["onSeconds"] = onSeconds;
@@ -894,11 +876,7 @@ void ControlEngine::processPirInputsLocked(uint64_t nowEpoch)
       }
       continue;
     }
-    // OVERHEAT GUARD: Block PIR triggers during overheat suspension.
-    if (runtime_->isOverheatSuspended)
-    {
-      continue;
-    }
+
 
     // PIR MAPPING START
     const uint64_t relayMask = runtime_->pirMap[i].relayMask & relayMaskForCount(RELAY_COUNT);
@@ -939,6 +917,7 @@ ControlEngine::Decision ControlEngine::evaluateRelayLocked(size_t relayIndex, ui
   {
     const RelayState restoreState = relay.timer.previousState;
 
+    accumulateTimerStatsLocked(relayIndex, timerEpoch);
     finalizeEnergyTrackingLocked(relayIndex, relay, timerEpoch, "timer.ended");
     relay.timer.active = false;
     relay.timer.startEpoch = 0;
@@ -1027,12 +1006,6 @@ ControlEngine::Decision ControlEngine::evaluateRelayLocked(size_t relayIndex, ui
     out.state = RelayState::OFF;
     out.source = ControlSource::NONE;
   }
-  // OVERHEAT GUARD: Absolute priority block.
-  if (runtime_->isOverheatSuspended && out.state == RelayState::ON)
-  {
-    out.state = RelayState::OFF;
-    out.source = ControlSource::NONE;
-  }
   return out;
 }
 
@@ -1065,6 +1038,8 @@ void ControlEngine::applyDecisionsLocked(const Decision *decisions, uint64_t now
     if (oldState == RelayState::ON)
     {
       closeActiveOnWindowLocked(relay, nowEpoch);
+      const uint64_t timerEpoch = timeKeeper_->nowUserEpoch();
+      finalizeEnergyTrackingLocked(i, relay, timerEpoch > 0 ? timerEpoch : nowEpoch, "relay.turned_off");
     }
     if (relay.appliedState == RelayState::ON)
     {
@@ -1135,8 +1110,13 @@ void ControlEngine::applyNightLockTransitionLocked(bool activate, uint64_t nowEp
   {
     RelayRuntime &relay = runtime_->relays[i];
 
+    const bool wasOn = relay.appliedState == RelayState::ON;
     if (relay.timer.active || relay.timer.restorePending)
     {
+      if (relay.timer.active)
+      {
+        accumulateTimerStatsLocked(i, timerEpoch > 0 ? timerEpoch : nowEpoch);
+      }
       finalizeEnergyTrackingLocked(i, relay, timerEpoch > 0 ? timerEpoch : nowEpoch, "timer.canceled");
       relay.timer.active = false;
       relay.timer.startEpoch = 0;
@@ -1146,6 +1126,10 @@ void ControlEngine::applyNightLockTransitionLocked(bool activate, uint64_t nowEp
       relay.timer.restorePending = false;
       storage_->persistTimer(i, relay.timer);
       publishEventLocked("TIMER", "timer.canceled", "Timer canceled by Night Lock", static_cast<int>(i), true, timerEpoch);
+    }
+    else if (wasOn)
+    {
+      finalizeEnergyTrackingLocked(i, relay, timerEpoch > 0 ? timerEpoch : nowEpoch, "night_lock.forced_off");
     }
     clearEnergyTrackingLocked(relay);
 
@@ -1167,20 +1151,50 @@ void ControlEngine::applyNightLockTransitionLocked(bool activate, uint64_t nowEp
   }
 }
 
+void ControlEngine::accumulateTimerStatsLocked(size_t relayIndex, uint64_t nowEpoch)
+{
+  RelayRuntime &relay = runtime_->relays[relayIndex];
+  if (!relay.timer.active) {
+    return;
+  }
+  uint64_t elapsedSeconds = 0;
+  if (nowEpoch > relay.timer.startEpoch) {
+    elapsedSeconds = nowEpoch - relay.timer.startEpoch;
+  }
+  uint64_t scheduledSeconds = static_cast<uint64_t>(relay.timer.durationMinutes) * 60ULL;
+  if (elapsedSeconds > scheduledSeconds) {
+    elapsedSeconds = scheduledSeconds;
+  }
+  
+  if (relay.stats.totalTimerSeconds > (UINT32_MAX - elapsedSeconds)) {
+    relay.stats.totalTimerSeconds = UINT32_MAX;
+  } else {
+    relay.stats.totalTimerSeconds += elapsedSeconds;
+  }
+  storage_->persistRelayStats(relayIndex, relay.stats);
+}
+
 void ControlEngine::markEnergyTrackingStartLocked(size_t relayIndex, RelayRuntime &relay, uint64_t nowEpoch)
 {
-  if (!runtime_->energyTrackingEnabled)
+  if (runtime_->energyTrackingEnabled)
   {
-    return;
+    if (!relay.timer.active || relay.timer.targetState != RelayState::ON)
+    {
+      return;
+    }
+    if (relay.appliedState != RelayState::ON || relay.appliedSource != ControlSource::TIMER)
+    {
+      return;
+    }
   }
-  if (!relay.timer.active || relay.timer.targetState != RelayState::ON)
+  else
   {
-    return;
+    if (relay.appliedState != RelayState::ON)
+    {
+      return;
+    }
   }
-  if (relay.appliedState != RelayState::ON || relay.appliedSource != ControlSource::TIMER)
-  {
-    return;
-  }
+
   if (relay.energyTrackingActive)
   {
     return;
@@ -1197,11 +1211,6 @@ void ControlEngine::finalizeEnergyTrackingLocked(size_t relayIndex,
                                                  uint64_t nowEpoch,
                                                  const String &stopEvent)
 {
-  if (!runtime_->energyTrackingEnabled)
-  {
-    clearEnergyTrackingLocked(relay);
-    return;
-  }
   if (!relay.energyTrackingActive || relay.energyStartEpoch == 0 || nowEpoch <= relay.energyStartEpoch)
   {
     clearEnergyTrackingLocked(relay);
@@ -1211,9 +1220,8 @@ void ControlEngine::finalizeEnergyTrackingLocked(size_t relayIndex,
   // Lightweight energy math: Wh = Power(W) * duration(hours)
   const uint64_t energyEndEpoch = nowEpoch;
   const float durationHours = static_cast<float>(energyEndEpoch - relay.energyStartEpoch) / 3600.0f;
-  // RATED DYNAMIC START
   const float lastWh = relay.ratedPowerWatts * durationHours;
-  // RATED DYNAMIC END
+
   relay.stats.lastEnergyWh = lastWh;
   relay.stats.totalEnergyWh += lastWh;
   storage_->persistRelayEnergyStats(relayIndex, relay.stats.totalEnergyWh, relay.stats.lastEnergyWh);
@@ -1287,19 +1295,3 @@ bool ControlEngine::withLock(const std::function<void()> &fn) const
   xSemaphoreGive(stateMutex_);
   return true;
 }
-
-// OVERHEAT GUARD START
-bool ControlEngine::setOverheatGuard(float threshold, uint32_t cooldownSeconds, String *error)
-{
-  bool accepted = false;
-  withLock([&]()
-           {
-    runtime_->overheatThreshold = threshold;
-    runtime_->overheatCooldownSeconds = cooldownSeconds;
-    storage_->saveFloatSetting("oh_thresh", threshold);
-    storage_->saveUIntSetting("oh_cooldown", cooldownSeconds);
-    accepted = true;
-    publishEventLocked("INFO", "config.overheat_guard", "Overheat guard configured: Threshold " + String(threshold, 1) + "C, Cooldown " + String(cooldownSeconds) + "s", -1, false); });
-  return accepted;
-}
-// OVERHEAT GUARD END

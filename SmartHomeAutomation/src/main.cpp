@@ -141,7 +141,7 @@ void initRuntimeDefaults() {
     gRuntime.relays[i].energyTrackingActive = false;
     gRuntime.relays[i].energyStartEpoch = 0;
     gRuntime.relays[i].stats.timerUses = 0;
-    gRuntime.relays[i].stats.totalTimerMinutes = 0;
+    gRuntime.relays[i].stats.totalTimerSeconds = 0;
     gRuntime.relays[i].stats.accumulatedOnSeconds = 0;
     gRuntime.relays[i].stats.lastOnEpoch = 0;
     gRuntime.relays[i].stats.totalEnergyWh = 0.0f;
@@ -441,6 +441,11 @@ void setup() {
   }
 
   gTimeKeeper.begin(gStorage.prefs());
+  {
+    uint8_t sh = 18, sm = 0, eh = 6, em = 0;
+    gStorage.loadNightLockHours(sh, sm, eh, em);
+    gTimeKeeper.setNightLockTimes(sh, sm, eh, em);
+  }
 
   setupWiFi();
   // Give SoftAP a short time to obtain its IP before starting captive DNS/server.

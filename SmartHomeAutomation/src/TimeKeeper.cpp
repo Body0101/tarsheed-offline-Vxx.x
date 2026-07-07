@@ -208,10 +208,41 @@ DayPhase TimeKeeper::currentDayPhase() const {
   if (!buildTimeStruct(nowEpoch(), &info)) {
     return DayPhase::DAY;
   }
-  if (info.tm_hour >= DAY_START_HOUR && info.tm_hour < NIGHT_START_HOUR) {
-    return DayPhase::DAY;
+  
+  const int currentMinutes = info.tm_hour * 60 + info.tm_min;
+  const int startMinutes = nightLockStartHour_ * 60 + nightLockStartMinute_;
+  const int endMinutes = nightLockEndHour_ * 60 + nightLockEndMinute_;
+
+  if (startMinutes > endMinutes) {
+    // Crosses midnight
+    if (currentMinutes >= startMinutes || currentMinutes < endMinutes) {
+      return DayPhase::NIGHT;
+    }
+  } else if (startMinutes < endMinutes) {
+    // Within the same day
+    if (currentMinutes >= startMinutes && currentMinutes < endMinutes) {
+      return DayPhase::NIGHT;
+    }
   }
-  return DayPhase::NIGHT;
+  return DayPhase::DAY;
+}
+
+bool TimeKeeper::setNightLockTimes(uint8_t startHour, uint8_t startMinute, uint8_t endHour, uint8_t endMinute) {
+  if (startHour >= 24 || startMinute >= 60 || endHour >= 24 || endMinute >= 60) {
+    return false;
+  }
+  nightLockStartHour_ = startHour;
+  nightLockStartMinute_ = startMinute;
+  nightLockEndHour_ = endHour;
+  nightLockEndMinute_ = endMinute;
+  return true;
+}
+
+void TimeKeeper::getNightLockTimes(uint8_t &startHour, uint8_t &startMinute, uint8_t &endHour, uint8_t &endMinute) const {
+  startHour = nightLockStartHour_;
+  startMinute = nightLockStartMinute_;
+  endHour = nightLockEndHour_;
+  endMinute = nightLockEndMinute_;
 }
 
 uint32_t TimeKeeper::currentDayToken() const {

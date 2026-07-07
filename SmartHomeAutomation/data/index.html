@@ -169,8 +169,8 @@
     }
 
     .brand-mark .icon {
-      width: 20px;
-      height: 20px;
+      width: 24px;
+      height: 24px;
       stroke-width: 2.2;
     }
 
@@ -227,8 +227,8 @@
     }
 
     .icon-btn .icon {
-      width: 16px;
-      height: 16px;
+      width: 18px;
+      height: 18px;
       color: var(--accent);
     }
 
@@ -352,8 +352,8 @@
     }
 
     .tab-btn .icon {
-      width: 18px;
-      height: 18px;
+      width: 20px;
+      height: 20px;
     }
 
     /* ============================================================
@@ -409,8 +409,8 @@
     }
 
     .panel-icon .icon {
-      width: 20px;
-      height: 20px;
+      width: 24px;
+      height: 24px;
     }
 
     .panel-title h2 {
@@ -474,8 +474,8 @@
     }
 
     .status-icon .icon {
-      width: 16px;
-      height: 16px;
+      width: 20px;
+      height: 20px;
     }
 
     .status-label {
@@ -593,8 +593,8 @@
     }
 
     .rename-btn svg {
-      width: 14px;
-      height: 14px;
+      width: 16px;
+      height: 16px;
       stroke: currentColor;
       fill: none;
     }
@@ -1085,8 +1085,10 @@
       padding: 10px 14px;
       border-radius: var(--radius);
       cursor: pointer;
-      width: 100%;
-      margin-top: 12px;
+    }
+    .advanced-trigger .icon {
+      width: 18px;
+      height: 18px;
     }
 
     .advanced-trigger:hover {
@@ -1252,8 +1254,10 @@
       border-radius: var(--radius-sm);
       background: var(--surface-2);
       color: var(--muted);
-      display: grid;
-      place-items: center;
+    }
+    .sensor-icon .icon {
+      width: 20px;
+      height: 20px;
     }
 
     .sensor-card.active .sensor-icon {
@@ -1739,11 +1743,6 @@
 
       <!-- 1. DASHBOARD PANEL -->
       <section id="panelDashboard" class="tab-panel">
-        <!-- Overheat warning banner inside active dashboard panel -->
-        <div id="overheatWarningBanner" style="display: none; background: var(--warn); color: #fff; padding: 12px 16px; border-radius: var(--radius); text-align: center; font-weight: bold; align-items: center; justify-content: center; gap: 8px; box-shadow: var(--shadow-sm);">
-          ⚠️ <span data-i18n="overheat_warning_banner">OVERHEAT COOLDOWN MODE</span> - 
-          <span data-i18n="overheat_time_remaining">Resumes in</span> <span id="overheatTimeRemaining">--:--</span>
-        </div>
 
         <div class="status-grid">
           <div class="status-card">
@@ -1773,9 +1772,9 @@
           <div class="status-card">
             <div class="status-card-head">
               <div class="status-icon"><svg class="icon"><use href="#i-sun" /></svg></div>
-              <div class="status-label" data-i18n="overheat_temp_label">Chip Temp</div>
+              <div class="status-label" data-i18n="esp_temp_label">Chip Temp</div>
             </div>
-            <span id="overheatTempStatus" class="pill">Temp: -- °C</span>
+            <span id="espTempStatus" class="pill">Temp: -- °C</span>
           </div>
         </div>
 
@@ -1941,6 +1940,16 @@
               <span data-i18n="enable_night_lock">Enable Night Lock (قفل الليل)</span>
             </label>
 
+            <div class="field" id="nightLockHoursRow" style="margin-top: 12px;">
+              <span data-i18n="night_lock_hours_label">Night Lock Hours</span>
+              <div style="display: flex; gap: 8px; align-items: center;">
+                <input id="nightLockStartInput" type="time" style="flex: 1; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; background: var(--surface); color: var(--text); font: inherit;">
+                <span data-i18n="time_to_separator">to</span>
+                <input id="nightLockEndInput" type="time" style="flex: 1; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; background: var(--surface); color: var(--text); font: inherit;">
+                <button id="saveNightLockHoursBtn" class="primary" style="height: auto; padding: 10px 16px;" data-i18n="save_btn">Save</button>
+              </div>
+            </div>
+
             <label class="field" id="pirHoldRow">
               <span data-i18n="pir_hold_time_label">PIR Hold Time (seconds)</span>
               <div style="display: flex; gap: 8px;">
@@ -1949,17 +1958,7 @@
               </div>
             </label>
 
-            <label class="field" id="overheatRow">
-              <span data-i18n="overheat_threshold_label">Overheat Threshold (°C)</span>
-              <input id="overheatThresholdInput" type="number" min="10" max="110" step="1" value="85">
-            </label>
-            <label class="field" id="overheatCooldownRow">
-              <span data-i18n="overheat_cooldown_label">Cooldown Duration (Minutes)</span>
-              <div style="display: flex; gap: 8px;">
-                <input id="overheatCooldownInput" type="number" min="1" max="60" step="1" value="5">
-                <button id="saveOverheatGuardBtn" class="primary" style="height: auto; padding: 10px 16px;" data-i18n="save_btn">Save</button>
-              </div>
-            </label>
+
 
             <div class="actions" style="margin-top: 8px;">
               <button id="refreshBtn">
@@ -2126,6 +2125,39 @@
     </div>
   </div>
 
+  <!-- ============================================================
+       RATED POWER CONFIRMATION OVERLAY MODAL
+       ============================================================ -->
+  <div id="ratedPowerOverlay" class="advanced-overlay hidden">
+    <div class="advanced-panel" style="max-width: 450px;">
+      <div class="advanced-head">
+        <h3 id="ratedPowerOverlayTitle" data-i18n="rated_power_confirm_title">Confirm Rated Power Change</h3>
+        <button id="ratedPowerOverlayClose" class="advanced-close" type="button">
+          <svg class="icon"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <div class="advanced-body">
+        <p style="margin-bottom: 16px; line-height: 1.4;" data-i18n="rated_power_confirm_desc">
+          Changing the Rated Power affects future energy calculations. How would you like to proceed with the energy statistics for this relay?
+        </p>
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+          <button id="ratedPowerOptContinue" class="primary" style="justify-content: center; text-align: left; padding: 12px 16px; height: auto; line-height: 1.3; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;">
+            <strong style="font-size: 14px;" data-i18n="rated_power_opt_continue">Continue Accumulating (Recommended)</strong>
+            <span style="font-size: 11px; font-weight: normal; opacity: 0.8; text-align: left; white-space: normal;" data-i18n="rated_power_opt_continue_sub">
+              Keep accumulated history. Future calculations use the new value.
+            </span>
+          </button>
+          <button id="ratedPowerOptReset" class="danger" style="justify-content: center; text-align: left; padding: 12px 16px; height: auto; line-height: 1.3; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; background-color: #ef4444; border-color: #ef4444; color: white;">
+            <strong style="font-size: 14px;" data-i18n="rated_power_opt_reset">Reset Energy Statistics</strong>
+            <span style="font-size: 11px; font-weight: normal; opacity: 0.8; text-align: left; white-space: normal;" data-i18n="rated_power_opt_reset_sub">
+              Clear all accumulated history for this relay and start over from zero.
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <!-- ============================================================
@@ -2169,11 +2201,7 @@
     const pirHoldInput = document.getElementById("pirHoldInput");
     const savePirHoldBtn = document.getElementById("savePirHoldBtn");
 
-    const overheatWarningBanner = document.getElementById("overheatWarningBanner");
-    const overheatTempStatus = document.getElementById("overheatTempStatus");
-    const overheatThresholdInput = document.getElementById("overheatThresholdInput");
-    const overheatCooldownInput = document.getElementById("overheatCooldownInput");
-    const saveOverheatGuardBtn = document.getElementById("saveOverheatGuardBtn");
+    const espTempStatus = document.getElementById("espTempStatus");
     const refreshBtn = document.getElementById("refreshBtn");
     const syncTimeBtn = document.getElementById("syncTimeBtn");
     const powerDisabledText = document.getElementById("powerDisabledText");
@@ -2206,6 +2234,8 @@
       if (addMembersSection) addMembersSection.hidden = !isAdmin;
       if (existingUsersSection) existingUsersSection.hidden = !canManage;
       if (!anyPerm && adminModal) adminModal.hidden = true;
+      const nightLockHoursRow = document.getElementById("nightLockHoursRow");
+      if (nightLockHoursRow) nightLockHoursRow.hidden = !isAdmin;
     }
 
     let socket = null;
@@ -2213,6 +2243,11 @@
     let state = null;
     let pirMappingDirty = false;
     let advancedDetailsOpen = false;
+    let activeAdvancedType = null;
+    let activeAdvancedIndex = null;
+    let pendingSaveChannel = null;
+    let pendingSavePowerW = null;
+    let saveRatedPowerInProgress = false;
     let reconnectHandle = null;
     let reconnectDelayMs = 1800;
     let serverTimeOffsetSec = 0;
@@ -2271,15 +2306,12 @@
         day_night_text: "Day mode: 06:00-18:00 | Night mode: 18:00-06:00",
         enable_energy_tracking: "Enable timer-only energy tracking",
         enable_night_lock: "Enable Night Lock (قفل الليل)",
+        night_lock_hours_label: "Night Lock Hours",
+        time_to_separator: "to",
         pir_hold_time_label: "PIR Hold Time (seconds)",
         pir_hold_time_invalid: "PIR hold time must be between 10 and 3600 seconds.",
         save_btn: "Save",
-        overheat_threshold_label: "Overheat Threshold (°C)",
-        overheat_cooldown_label: "Cooldown Duration (Minutes)",
-        overheat_invalid: "Invalid threshold (50-110) or cooldown (1-60).",
-        overheat_warning_banner: "OVERHEAT COOLDOWN MODE",
-        overheat_time_remaining: "Resumes in",
-        overheat_temp_label: "Chip Temp",
+        esp_temp_label: "Chip Temp",
         refresh_state: "Refresh State",
         sync_time_now: "Sync Time Now",
         power_consumption_title: "Power Consumption",
@@ -2332,7 +2364,13 @@
         manual_mode_label: "Manual Mode",
         timer_target_label: "Timer Target",
         rated_power_w: "Rated Power (W)",
-        rated_power_once: "Rated power can be set only once.",
+        rated_power_once: "Rated power can be edited at any time.",
+        rated_power_confirm_title: "Confirm Rated Power Change",
+        rated_power_confirm_desc: "Changing the Rated Power affects future energy calculations. How would you like to proceed with the energy statistics for this relay?",
+        rated_power_opt_continue: "Continue Accumulating (Recommended)",
+        rated_power_opt_continue_sub: "Keep accumulated history. Future calculations use the new value.",
+        rated_power_opt_reset: "Reset Energy Statistics",
+        rated_power_opt_reset_sub: "Clear all accumulated history for this relay and start over from zero.",
         save_rated_power: "Save Rated Power",
         last_timer_energy: "Last timer energy",
         total_timer_energy: "Total timer energy",
@@ -2420,15 +2458,12 @@
         day_night_text: "وضع النهار: 06:00-18:00 | وضع الليل: 18:00-06:00",
         enable_energy_tracking: "تفعيل تتبع الطاقة للمؤقت فقط",
         enable_night_lock: "تفعيل القفل الليلي (Night Lock)",
+        night_lock_hours_label: "ساعات قفل الليل",
+        time_to_separator: "إلى",
         pir_hold_time_label: "زمن استبقاء مستشعر الحركة (ثواني)",
         pir_hold_time_invalid: "يجب أن يكون زمن استبقاء مستشعر الحركة بين 10 و 3600 ثانية.",
         save_btn: "حفظ",
-        overheat_threshold_label: "حد درجة الحرارة (°C)",
-        overheat_cooldown_label: "مدة التبريد (بالدقائق)",
-        overheat_invalid: "قيمة الحد غير صالحة (50-110) أو التبريد (1-60).",
-        overheat_warning_banner: "وضع التبريد من الحرارة الزائدة",
-        overheat_time_remaining: "يستأنف العمل خلال",
-        overheat_temp_label: "حرارة المعالج",
+        esp_temp_label: "حرارة المعالج",
         refresh_state: "تحديث الحالة",
         sync_time_now: "مزامنة الوقت الآن",
         power_consumption_title: "استهلاك الطاقة",
@@ -2481,7 +2516,13 @@
         manual_mode_label: "الوضع اليدوي",
         timer_target_label: "مستهدف المؤقت",
         rated_power_w: "القدرة المقننة (واط)",
-        rated_power_once: "يمكن تحديد القدرة المقننة مرة واحدة فقط.",
+        rated_power_once: "يمكن تعديل القدرة المقننة في أي وقت.",
+        rated_power_confirm_title: "تأكيد تغيير القدرة المقننة",
+        rated_power_confirm_desc: "تغيير القدرة المقننة يؤثر على حسابات الطاقة المستقبلية. كيف ترغب في التعامل مع إحصاءات الطاقة لهذا المرحّل؟",
+        rated_power_opt_continue: "مواصلة التراكم (موصى به)",
+        rated_power_opt_continue_sub: "الاحتفاظ بالسجل المتراكم. ستستخدم الحسابات المستقبلية القيمة الجديدة.",
+        rated_power_opt_reset: "تصفير إحصاءات الطاقة",
+        rated_power_opt_reset_sub: "مسح السجل المتراكم لهذا المرحّل والبدء من الصفر.",
         save_rated_power: "حفظ القدرة",
         last_timer_energy: "طاقة آخر مؤقت",
         total_timer_energy: "إجمالي طاقة المؤقت",
@@ -2982,10 +3023,6 @@
                   <div class="timer-metric__value">${escapeHtml(timerVisual.totalLabel)}</div>
                 </div>
                 <div class="timer-metric">
-                  <div class="timer-metric__label">${escapeHtml(t("timer_remaining_label"))}</div>
-                  <div class="timer-metric__value">${escapeHtml(timerVisual.phase === "idle" ? "--" : timerVisual.remainingLabel)}</div>
-                </div>
-                <div class="timer-metric">
                   <div class="timer-metric__label">${escapeHtml(t("timer_target_label"))}</div>
                   <div class="timer-metric__value">${escapeHtml(translateModeValue(relay.timerTarget))}</div>
                 </div>
@@ -3141,31 +3178,23 @@
       if (nightLockOptionToggle) {
         nightLockOptionToggle.checked = !!state.nightLockOption;
       }
+      const startInput = document.getElementById("nightLockStartInput");
+      if (startInput && startInput !== document.activeElement) {
+        const sh = String(state.nightLockStartHour ?? 18).padStart(2, '0');
+        const sm = String(state.nightLockStartMinute ?? 0).padStart(2, '0');
+        startInput.value = `${sh}:${sm}`;
+      }
+      const endInput = document.getElementById("nightLockEndInput");
+      if (endInput && endInput !== document.activeElement) {
+        const eh = String(state.nightLockEndHour ?? 6).padStart(2, '0');
+        const em = String(state.nightLockEndMinute ?? 0).padStart(2, '0');
+        endInput.value = `${eh}:${em}`;
+      }
       if (pirHoldInput && document.activeElement !== pirHoldInput && state.pirHoldSeconds !== undefined) {
         pirHoldInput.value = state.pirHoldSeconds;
       }
-      if (overheatTempStatus && state.espTemperature !== undefined) {
-        overheatTempStatus.textContent = state.espTemperature.toFixed(1) + " °C";
-        overheatTempStatus.className = state.isOverheatSuspended ? "pill warn" : "pill good";
-      }
-      if (overheatWarningBanner) {
-        if (state.isOverheatSuspended) {
-          overheatWarningBanner.style.display = "flex";
-          const offset = typeof serverTimeOffsetSec !== 'undefined' ? serverTimeOffsetSec : 0;
-          const remain = Math.max(0, state.overheatResumeEpoch - (Date.now() / 1000 + offset));
-          const m = Math.floor(remain / 60);
-          const s = Math.floor(remain % 60);
-          const timeRemainingEl = document.getElementById("overheatTimeRemaining");
-          if (timeRemainingEl) {
-             timeRemainingEl.textContent = `${m}:${s.toString().padStart(2, '0')}`;
-          }
-        } else {
-          overheatWarningBanner.style.display = "none";
-        }
-      }
-      if (document.activeElement !== overheatThresholdInput && document.activeElement !== overheatCooldownInput) {
-        if (state.overheatThreshold !== undefined && overheatThresholdInput) overheatThresholdInput.value = state.overheatThreshold;
-        if (state.overheatCooldownSeconds !== undefined && overheatCooldownInput) overheatCooldownInput.value = Math.round(state.overheatCooldownSeconds / 60);
+      if (espTempStatus && state.espTemperature !== undefined) {
+        espTempStatus.textContent = state.espTemperature.toFixed(1) + " °C";
       }
       updateNightLockUi();
     }
@@ -3177,6 +3206,7 @@
       renderSensorIndicators();
       renderPower();
       renderStats();
+      refreshAdvancedDetails();
     }
 
     /* ==========================================
@@ -3290,27 +3320,47 @@
     }
 
     window.saveRatedPower = async (channel) => {
+      if (saveRatedPowerInProgress) return;
       if (isNightLockActive()) { showToast("Night Lock Active"); return; }
       const input = document.getElementById(`ratedPower${channel}`);
       if (!input) return;
       const powerW = Number(input.value);
       if (!powerW || powerW <= 0) { showToast("Rated power must be greater than zero."); return; }
+
+      const relay = relayByIndex(channel);
+      if (!relay) return;
+      const currentPowerW = Number(relay.powerW || 0);
+
+      if (powerW === currentPowerW) {
+        // Value is unchanged, do not display dialog, do not reset anything, behave as if nothing changed.
+        return;
+      }
+
+      pendingSaveChannel = channel;
+      pendingSavePowerW = powerW;
+      document.getElementById("ratedPowerOverlay").classList.remove("hidden");
+    };
+
+    async function sendSaveRatedPowerRequest(channel, powerW, resetEnergy) {
+      if (saveRatedPowerInProgress) return;
+      saveRatedPowerInProgress = true;
       try {
         const response = await fetch("/api/ratedPower", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ channel, powerW })
+          body: JSON.stringify({ channel, powerW, resetEnergy })
         });
         const data = await response.json();
         showToast(data.msg || (data.ok ? "Rated power saved." : "Could not save rated power."));
         if (data.ok) {
-          input.disabled = true;
           requestAuthoritativeState();
         }
       } catch {
         showToast("Rated power request failed.");
+      } finally {
+        saveRatedPowerInProgress = false;
       }
-    };
+    }
 
     function connectSocket() {
       if (socket && socket.readyState <= 1) return;
@@ -3461,26 +3511,39 @@
       sendCommandThenRefresh({ type: "set_pir_hold_time", holdTime });
     });
 
-    saveOverheatGuardBtn.addEventListener("click", async () => {
-      const threshold = Number(overheatThresholdInput.value);
-      const cooldownMinutes = Number(overheatCooldownInput.value);
-      if (!threshold || threshold < 10 || threshold > 110 || !cooldownMinutes || cooldownMinutes < 1 || cooldownMinutes > 60) {
-        showToast("Invalid threshold (50-110) or cooldown (1-60).");
-        return;
-      }
-      try {
-        const res = await fetch("/api/settings/overheatGuard", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ threshold: threshold, cooldownSeconds: cooldownMinutes * 60 })
-        });
-        const data = await res.json();
-        showToast(data.msg || (data.ok ? "Saved." : "Error."));
-        if (data.ok) requestAuthoritativeState();
-      } catch (err) {
-        showToast("Network error.");
-      }
-    });
+    const saveNightLockHoursBtn = document.getElementById("saveNightLockHoursBtn");
+    if (saveNightLockHoursBtn) {
+      saveNightLockHoursBtn.addEventListener("click", async () => {
+        const startVal = document.getElementById("nightLockStartInput").value;
+        const endVal = document.getElementById("nightLockEndInput").value;
+        if (!startVal || !endVal) {
+          showToast("Please enter both start and end times.");
+          return;
+        }
+        const [startHour, startMinute] = startVal.split(":").map(Number);
+        const [endHour, endMinute] = endVal.split(":").map(Number);
+
+        saveNightLockHoursBtn.disabled = true;
+        try {
+          const response = await fetch("/api/settings/nightLockHours", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ startHour, startMinute, endHour, endMinute })
+          });
+          const data = await response.json();
+          showToast(data.msg || (data.ok ? "Night Lock hours saved." : "Failed to save."));
+          if (data.ok) {
+            requestAuthoritativeState();
+          }
+        } catch (err) {
+          showToast("Request failed.");
+        } finally {
+          saveNightLockHoursBtn.disabled = false;
+        }
+      });
+    }
+
+
 
     pirMappingList.addEventListener("change", (event) => {
       const target = event.target instanceof Element ? event.target : null;
@@ -3535,7 +3598,7 @@
       const powerW = Number(relay.powerW || 0);
       const wh = Number(relay.totalEnergyWh || 0);
       const totalHours = wh / (powerW || 1);
-      const minVal = wh === 0 ? "" : powerW.toFixed(1);
+      const minVal = powerW > 0 ? powerW.toFixed(1) : "";
       return `
       <div class="detail-grid" style="margin-bottom:14px;">
         ${detailChipHtml("Estimated Load Power", powerW.toFixed(1) + " W")}
@@ -3545,8 +3608,8 @@
       <label class="field">
         <span data-i18n="rated_power_w">${escapeHtml(t("rated_power_w"))}</span>
         <div style="display:flex;gap:8px;">
-          <input type="number" id="ratedPower${relay.index}" min="0.1" step="0.1" value="${minVal}" ${powerW > 0 ? "disabled" : ""} />
-          <button class="primary" style="height:auto;padding:0 16px;" onclick="saveRatedPower(${relay.index})" ${powerW > 0 ? "disabled" : ""}>${escapeHtml(t("save_btn"))}</button>
+          <input type="number" id="ratedPower${relay.index}" min="0.1" step="0.1" value="${minVal}" />
+          <button class="primary" style="height:auto;padding:0 16px;" onclick="saveRatedPower(${relay.index})">${escapeHtml(t("save_btn"))}</button>
         </div>
         <small class="help-text">${escapeHtml(t("rated_power_once"))}</small>
       </label>`;
@@ -3573,6 +3636,9 @@
       const indexStr = trigger.getAttribute("data-relay-index");
       const index = indexStr !== null ? Number(indexStr) : Number(timerChannel.value);
       const relay = relayByIndex(index);
+
+      activeAdvancedType = type;
+      activeAdvancedIndex = index;
 
       let title = "Advanced Details";
       let body = "";
@@ -3603,6 +3669,44 @@
       advancedOverlay.classList.add("hidden");
       advancedOverlayBody.innerHTML = "";
       advancedDetailsOpen = false;
+      activeAdvancedType = null;
+      activeAdvancedIndex = null;
+    }
+
+    function refreshAdvancedDetails() {
+      if (!advancedDetailsOpen || activeAdvancedType === null) return;
+      const relay = activeAdvancedIndex !== null ? relayByIndex(activeAdvancedIndex) : null;
+
+      // If the user is currently editing/typing in the rated power input, skip refreshing
+      // the overlay to avoid interrupting their typing or cursor position.
+      if (activeAdvancedType === "power" && relay) {
+        const activeInput = document.getElementById(`ratedPower${relay.index}`);
+        if (activeInput && activeInput === document.activeElement) {
+          return;
+        }
+      }
+
+      let title = "Advanced Details";
+      let body = "";
+
+      if (activeAdvancedType === "relay" && relay) {
+        title = `Relay ${relay.index + 1} - System Details`;
+        body = buildRelayAdvancedDetails(relay);
+      } else if (activeAdvancedType === "timer") {
+        title = relay ? `Relay ${relay.index + 1} - Timer Specifications` : "Timer Specifications";
+        body = buildTimerAdvancedDetails(relay);
+      } else if (activeAdvancedType === "power" && relay) {
+        title = `Relay ${relay.index + 1} - Power Details`;
+        body = buildPowerAdvancedDetails(relay);
+      } else if (activeAdvancedType === "day-night") {
+        title = "System Clock & Day/Night Details";
+        body = buildDayNightAdvancedDetails();
+      } else {
+        return;
+      }
+
+      advancedOverlayTitle.textContent = title;
+      advancedOverlayBody.innerHTML = body;
     }
 
     document.addEventListener("click", (event) => {
@@ -3614,6 +3718,28 @@
     });
 
     advancedOverlayClose.addEventListener("click", closeAdvancedDetails);
+
+    document.getElementById("ratedPowerOverlayClose").addEventListener("click", () => {
+      document.getElementById("ratedPowerOverlay").classList.add("hidden");
+      pendingSaveChannel = null;
+      pendingSavePowerW = null;
+    });
+
+    document.getElementById("ratedPowerOptContinue").addEventListener("click", () => {
+      if (saveRatedPowerInProgress) return;
+      document.getElementById("ratedPowerOverlay").classList.add("hidden");
+      if (pendingSaveChannel !== null && pendingSavePowerW !== null) {
+        sendSaveRatedPowerRequest(pendingSaveChannel, pendingSavePowerW, false);
+      }
+    });
+
+    document.getElementById("ratedPowerOptReset").addEventListener("click", () => {
+      if (saveRatedPowerInProgress) return;
+      document.getElementById("ratedPowerOverlay").classList.add("hidden");
+      if (pendingSaveChannel !== null && pendingSavePowerW !== null) {
+        sendSaveRatedPowerRequest(pendingSaveChannel, pendingSavePowerW, true);
+      }
+    });
 
     /* ==========================================
        Access Control / Whitelist System
@@ -3717,7 +3843,7 @@
 
       const body = {
         adminName, adminPassword, name: newName, mac: newMac,
-        password: newPassword, isAdmin, canManageUsers: canManage, isRestricted
+        password: newPassword, isAdmin, canManageUsers: canManage, isRestricted: (isAdmin || canManage) ? false : isRestricted
       };
 
       try {
@@ -3736,6 +3862,8 @@
           document.getElementById("newUserIsAdmin").checked = false;
           document.getElementById("newUserCanManage").checked = false;
           document.getElementById("newUserIsRestricted").checked = false;
+          const rbox = document.getElementById("newUserIsRestricted");
+          if (rbox) rbox.disabled = false;
           if (storageFullPanel) storageFullPanel.hidden = true;
           loadUserList();
         } else if (response.status === 409 || data.error === "storage_full") {
@@ -3784,12 +3912,34 @@
     // Access control bindings
     const newUserIsAdminCheckbox = document.getElementById("newUserIsAdmin");
     const newUserPasswordFieldWrapper = document.getElementById("newUserPasswordField");
+    const newUserIsRestrictedCheckbox = document.getElementById("newUserIsRestricted");
+    const newUserCanManageCheckbox = document.getElementById("newUserCanManage");
+
+    function updateRestrictedCheckboxState() {
+      if (!newUserIsRestrictedCheckbox) return;
+      const isAdmin = !!(newUserIsAdminCheckbox && newUserIsAdminCheckbox.checked);
+      const canManage = !!(newUserCanManage && newUserCanManage.checked);
+      if (isAdmin || canManage) {
+        newUserIsRestrictedCheckbox.checked = false;
+        newUserIsRestrictedCheckbox.disabled = true;
+      } else {
+        newUserIsRestrictedCheckbox.disabled = false;
+      }
+    }
+
     if (newUserIsAdminCheckbox && newUserPasswordFieldWrapper) {
       newUserIsAdminCheckbox.addEventListener("change", function () {
         newUserPasswordFieldWrapper.hidden = !this.checked;
         if (!this.checked) {
           document.getElementById("newUserPassword").value = "";
         }
+        updateRestrictedCheckboxState();
+      });
+    }
+
+    if (newUserCanManageCheckbox) {
+      newUserCanManageCheckbox.addEventListener("change", function () {
+        updateRestrictedCheckboxState();
       });
     }
 

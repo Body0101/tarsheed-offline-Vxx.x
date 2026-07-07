@@ -21,6 +21,9 @@ class TimeKeeper {
   void maybePersistSyncPoint();
   void persistUserSyncPoint();
 
+  bool setNightLockTimes(uint8_t startHour, uint8_t startMinute, uint8_t endHour, uint8_t endMinute);
+  void getNightLockTimes(uint8_t &startHour, uint8_t &startMinute, uint8_t &endHour, uint8_t &endMinute) const;
+
  private:
   void persistEpoch(uint64_t epochSeconds);
   void persistUserEpoch(uint64_t epochSeconds);
@@ -33,4 +36,9 @@ class TimeKeeper {
   bool userTimeValid_ = false;
   uint32_t lastNtpAttemptMs_ = 0;
   uint64_t lastPersistedEpoch_ = 0;
+
+  uint8_t nightLockStartHour_ = 18;
+  uint8_t nightLockStartMinute_ = 0;
+  uint8_t nightLockEndHour_ = 6;
+  uint8_t nightLockEndMinute_ = 0;
 };

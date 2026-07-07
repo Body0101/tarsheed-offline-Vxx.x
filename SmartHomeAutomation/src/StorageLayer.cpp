@@ -107,10 +107,7 @@ void StorageLayer::loadRuntime(SystemRuntime *runtime)
   // PIR HOLD TIME START
   runtime->pirHoldSeconds = preferences_.getUInt(PIR_HOLD_KEY, PIR_HOLD_DEFAULT);
   // PIR HOLD TIME END
-  // OVERHEAT GUARD START
-  runtime->overheatThreshold = preferences_.getFloat("oh_thresh", 85.0f);
-  runtime->overheatCooldownSeconds = preferences_.getUInt("oh_cooldown", 300);
-  // OVERHEAT GUARD END
+
   runtime->relays.resize(RELAY_COUNT);
   runtime->pirs.resize(PIR_COUNT);
   runtime->pirMap.resize(PIR_COUNT);
@@ -219,7 +216,7 @@ void StorageLayer::loadRuntime(SystemRuntime *runtime)
     runtime->relays[i].energyTrackingActive = false;
     runtime->relays[i].energyStartEpoch = 0;
     runtime->relays[i].stats.timerUses = preferences_.getUInt(keyFor("tu", i).c_str(), 0);
-    runtime->relays[i].stats.totalTimerMinutes = preferences_.getUInt(keyFor("tm", i).c_str(), 0);
+    runtime->relays[i].stats.totalTimerSeconds = preferences_.getUInt(keyFor("tsec", i).c_str(), preferences_.getUInt(keyFor("tm", i).c_str(), 0) * 60);
     runtime->relays[i].stats.accumulatedOnSeconds = preferences_.getULong64(keyFor("os", i).c_str(), 0);
     runtime->relays[i].stats.lastOnEpoch = preferences_.getULong64(keyFor("lo", i).c_str(), 0);
     runtime->relays[i].stats.totalEnergyWh = preferences_.getFloat(keyFor("ewt", i).c_str(), 0.0f);
@@ -273,7 +270,8 @@ void StorageLayer::persistRelayStats(size_t relayIndex, const RelayStats &stats)
     return;
   }
   preferences_.putUInt(keyFor("tu", relayIndex).c_str(), stats.timerUses);
-  preferences_.putUInt(keyFor("tm", relayIndex).c_str(), stats.totalTimerMinutes);
+  preferences_.putUInt(keyFor("tsec", relayIndex).c_str(), stats.totalTimerSeconds);
+  preferences_.putUInt(keyFor("tm", relayIndex).c_str(), stats.totalTimerSeconds / 60);
   preferences_.putULong64(keyFor("os", relayIndex).c_str(), stats.accumulatedOnSeconds);
   preferences_.putULong64(keyFor("lo", relayIndex).c_str(), stats.lastOnEpoch);
   unlock();
@@ -312,6 +310,38 @@ void StorageLayer::persistPirMapping(size_t pirIndex, const PIRMapping &mapping)
   unlock();
 }
 // PIR MAPPING END
+
+// NIGHT LOCK CONFIG START
+void StorageLayer::loadNightLockHours(uint8_t &startH, uint8_t &startM, uint8_t &endH, uint8_t &endM)
+{
+  if (!lock())
+  {
+    startH = 18;
+    startM = 0;
+    endH = 6;
+    endM = 0;
+    return;
+  }
+  startH = preferences_.getUChar("nl_sh", 18);
+  startM = preferences_.getUChar("nl_sm", 0);
+  endH = preferences_.getUChar("nl_eh", 6);
+  endM = preferences_.getUChar("nl_em", 0);
+  unlock();
+}
+
+void StorageLayer::saveNightLockHours(uint8_t startH, uint8_t startM, uint8_t endH, uint8_t endM)
+{
+  if (!lock())
+  {
+    return;
+  }
+  preferences_.putUChar("nl_sh", startH);
+  preferences_.putUChar("nl_sm", startM);
+  preferences_.putUChar("nl_eh", endH);
+  preferences_.putUChar("nl_em", endM);
+  unlock();
+}
+// NIGHT LOCK CONFIG END
 
 // STORAGE START
 bool StorageLayer::saveBoolSetting(const char *key, bool value)
@@ -721,6 +751,7 @@ bool StorageLayer::loadUserAccounts(AccessControlRuntime *access)
   // extra buffers.
   bool needReprovision = jsonStr.isEmpty();
   uint8_t count = 0;
+  bool normalizedAny = false;
 
   if (!needReprovision)
   {
@@ -767,15 +798,27 @@ bool StorageLayer::loadUserAccounts(AccessControlRuntime *access)
         user.passwordHash[MAX_PASSWORD_LENGTH - 1] = '\0';
         user.isAdmin = userObj["isAdmin"] | false;
         user.canManageUsers = userObj["canManageUsers"] | false;
-        // RESTRICTED MODE: defaults to false so existing accounts without this
-        // field are treated as normal (unrestricted) users on firmware upgrade.
-        user.restricted = userObj["restricted"] | false;
+        
+        bool loadedRestricted = userObj["restricted"] | false;
+        if ((user.isAdmin || user.canManageUsers) && loadedRestricted) {
+          user.restricted = false;
+          normalizedAny = true;
+        } else {
+          user.restricted = loadedRestricted;
+        }
+
         user.createdAt = userObj["createdAt"] | 0;
         user.lastAccess = userObj["lastAccess"] | 0;
 
         count++;
       }
     }
+  }
+
+  if (normalizedAny)
+  {
+    access->userCount = count;
+    saveUserAccounts(access);
   }
 
   if (needReprovision)

@@ -1,10 +1,6 @@
 #pragma once
 
 #include "SystemTypes.h"
-
-#ifndef ALLOW_RATED_RESET
-#define ALLOW_RATED_RESET false
-#endif
 // ACCESS CONTROL START
 #ifndef ENABLE_ACCESS_CONTROL
 #define ENABLE_ACCESS_CONTROL true

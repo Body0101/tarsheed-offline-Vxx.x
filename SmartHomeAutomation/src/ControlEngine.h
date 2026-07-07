@@ -29,7 +29,7 @@ class ControlEngine {
   bool setPirMapping(const std::vector<PIRMapping> &mappings, String *error);
   // PIR MAPPING END
   // RATED DYNAMIC START
-  bool setRatedPower(size_t relayIndex, float watts, String *error);
+  bool setRatedPower(size_t relayIndex, float watts, bool resetEnergy, String *error);
   // RATED DYNAMIC END
   bool setEnergyTrackingEnabled(bool enabled, String *error = nullptr);
   // NIGHT LOCK OPTION START
@@ -42,9 +42,7 @@ class ControlEngine {
   // PIR HOLD TIME START
   bool setPirHoldTime(uint32_t seconds, String *error = nullptr);
   // PIR HOLD TIME END
-  // OVERHEAT GUARD START
-  bool setOverheatGuard(float threshold, uint32_t cooldownSeconds, String *error = nullptr);
-  // OVERHEAT GUARD END
+
   void updateConnectedClients(uint16_t clients);
 
   String buildStateJson() const;
@@ -63,6 +61,7 @@ class ControlEngine {
                           bool bufferIfOffline,
                           uint64_t forcedTs = 0) const;
   void applyNightLockTransitionLocked(bool activate, uint64_t nowEpoch);
+  void accumulateTimerStatsLocked(size_t relayIndex, uint64_t nowEpoch);
   void markEnergyTrackingStartLocked(size_t relayIndex, RelayRuntime &relay, uint64_t nowEpoch);
   void finalizeEnergyTrackingLocked(size_t relayIndex, RelayRuntime &relay, uint64_t nowEpoch, const String &stopEvent);
   void clearEnergyTrackingLocked(RelayRuntime &relay);
